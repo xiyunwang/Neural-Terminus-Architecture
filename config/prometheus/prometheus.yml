@@ -1,0 +1,75 @@
+# Prometheus 配置 - NTA 监控
+# 版本: 1.0.0
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'nta-production'
+    replica: '{{.ExternalURL}}'
+
+# 告警规则
+rule_files:
+  - '/etc/prometheus/rules/*.yml'
+
+# 告警管理器
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# 抓取配置
+scrape_configs:
+  # ============================================================================
+  # NTA Neuro-Node 监控
+  # ============================================================================
+  - job_name: 'nta-neuro-node'
+    static_configs:
+      - targets: ['neuro-node:9090']
+        labels:
+          service: 'neuro-node'
+          layer: 'ganglion'
+    metrics_path: /metrics
+    scrape_interval: 15s
+    scrape_timeout: 10s
+
+  # ============================================================================
+  # NTA Validator 监控
+  # ============================================================================
+  - job_name: 'nta-validator'
+    static_configs:
+      - targets: ['validator:9091']
+        labels:
+          service: 'validator'
+          layer: 'validator'
+    metrics_path: /metrics
+    scrape_interval: 10s  # 验证器需要更频繁的监控
+    scrape_timeout: 5s
+
+  # ============================================================================
+  # NTA Hook-Agent 监控
+  # ============================================================================
+  - job_name: 'nta-hook-agent'
+    static_configs:
+      - targets: ['hook-agent:9092']
+        labels:
+          service: 'hook-agent'
+          layer: 'hook'
+    metrics_path: /metrics
+    scrape_interval: 15s
+    scrape_timeout: 10s
+
+  # ============================================================================
+  # Docker 容器监控
+  # ============================================================================
+  - job_name: 'docker'
+    static_configs:
+      - targets: ['host.docker.internal:9323']
+    metrics_path: /metrics
+
+  # ============================================================================
+  # Node Exporter (宿主机监控)
+  # ============================================================================
+  - job_name: 'node'
+    static_configs:
+      - targets: ['host.docker.internal:9100']

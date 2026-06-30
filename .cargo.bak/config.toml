@@ -1,0 +1,59 @@
+# NTA Project - Cargo Build Configuration
+# 支持跨平台构建：x86_64-linux, aarch64-darwin, x86_64-windows
+
+[build]
+rustflags = ["-C", "linker=x86_64-w64-mingw32-gcc"]
+# 构建缓存加速（sccache）
+# rustc-wrapper = "sccache"       # 需要: cargo install sccache
+# 默认目标（开发环境）
+target = "x86_64-pc-windows-gnu"
+
+[target.x86_64-unknown-linux-gnu]
+# Linux链接器优化（GNU ld较慢，建议使用lld或mold）
+# 注释：取消注释以下行启用mold（需要安装mold）
+# rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+# linker = "clang"                # 使用clang作为链接器（LTO兼容性更好）
+
+[target.aarch64-apple-darwin]
+# macOS交叉编译配置（从Linux构建Mac）
+# 需要：osxcross工具链或Mac SDK
+linker = "aarch64-apple-darwin20.4-clang"
+ar = "aarch64-apple-darwin20.4-ar"
+# macOS特定：Frida Gum需要特定SDK版本
+rustflags = ["-C", "target-cpu=apple-a14"]  # M1/M2优化
+
+[target.x86_64-pc-windows-msvc]
+# Windows MSVC目标（仅在Windows主机或交叉编译环境）
+# 需要：Visual Studio Build Tools或LLVM/MinGW工具链
+# linker = "lld-link"             # LLVM lld链接器（比MSVC link快）
+# rustflags = ["-C", "target-feature=+crt-static"]  # 静态CRT（避免msvcr.dll依赖）
+
+[target.x86_64-pc-windows-gnu]
+# Windows GNU目标（MinGW-w64，用于LD_PRELOAD兼容性测试）
+linker = "x86_64-w64-mingw32-gcc"
+ar = "x86_64-w64-mingw32-ar"
+
+[env]
+# === 安全关键环境变量（对应文档1.1.1 HMAC密钥管理）===
+# 开发环境使用占位值，生产环境通过HSM注入
+NTA_VALIDATOR_HMAC_KEY = { value = "dev-key-change-in-production", force = false }
+NTA_LOG_LEVEL = "info"
+NTA_IPC_TIMEOUT_MS = "100"      # 对应文档1.3.2默认100ms阈值
+
+# sccache配置（提升构建速度，特别是CI/CD）
+SCCACHE_CACHE_SIZE = "10G"
+SCCACHE_DIR = "/tmp/sccache"
+
+[registries.crates-io]
+protocol = "sparse"             # 稀疏索引（加速依赖下载）
+
+[net]
+git-fetch-with-cli = true       # 使用git CLI（某些企业防火墙需要）
+retry = 3                       # 网络重试（依赖下载）
+
+[future-incompat-report]
+frequency = 'always'            # 始终显示未来不兼容警告（安全关键项目需前瞻性维护）
+
+[unstable]
+# 仅在nightly需要的特性（如需要则启用）
+# codegen-backend = true          # 自定义代码生成后端（RETE优化实验）

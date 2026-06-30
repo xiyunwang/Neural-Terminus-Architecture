@@ -1,0 +1,256 @@
+# NTA Validator (验证器) 配置文件
+# 版本: 1.0.0
+
+# 服务基本信息
+service:
+  name: validator
+  version: "0.1.0-alpha"
+  mode: production  # development | production
+
+# 日志配置
+logging:
+  level: info
+  format: json
+  output: stdout
+  file:
+    path: /app/logs/validator.log
+    rotation: daily
+    max_files: 30
+    max_size_mb: 100
+
+# 服务器配置
+server:
+  grpc:
+    bind: "0.0.0.0:50051"
+    tls:
+      enabled: true
+      cert_file: /run/secrets/tls_cert
+      key_file: /run/secrets/tls_key
+    max_concurrent_streams: 1000
+    max_message_size_mb: 10
+    keep_alive:
+      interval_secs: 60
+      timeout_secs: 20
+  
+  admin:
+    bind: "0.0.0.0:50052"
+    enabled: true
+    auth:
+      type: none  # none | basic | token
+  
+  metrics:
+    bind: "0.0.0.0:9091"
+    path: /metrics
+
+# SQLite数据库配置
+database:
+  path: /data/validator.db
+  
+  # WAL模式配置
+  wal:
+    enabled: true
+    checkpoint_interval_secs: 300
+    auto_checkpoint_pages: 1000
+  
+  # 性能调优
+  pragmas:
+    synchronous: NORMAL  # OFF | NORMAL | FULL | EXTRA
+    cache_size_kb: 65536  # 64MB
+    temp_store: MEMORY
+    mmap_size_gb: 2
+    journal_size_limit_mb: 64
+    page_size: 4096
+  
+  # 连接池
+  pool:
+    max_size: 20
+    min_idle: 5
+    max_lifetime_secs: 3600
+    connection_timeout_secs: 30
+    idle_timeout_secs: 600
+
+# 规则引擎配置
+rule_engine:
+  # 规则库路径
+  rules_path: /app/rules
+  
+  # 热更新
+  hot_reload:
+    enabled: true
+    interval_secs: 60
+    checksum_validation: true
+  
+  # RETE网络配置
+  rete:
+    # Alpha网络
+    alpha:
+      max_nodes: 10000
+      hash_index_enabled: true
+      trie_index_enabled: true
+    
+    # Beta网络
+    beta:
+      join_strategy: hash  # hash | nested_loop | merge
+      max_join_depth: 5
+    
+    # Working Memory
+    working_memory:
+      max_facts: 100000
+      cleanup_interval_secs: 300
+  
+  # 冲突消解
+  conflict_resolution:
+    strategy: priority_then_recency  # priority | recency | complexity | priority_then_recency
+    max_activations: 1000
+
+# 审计日志配置
+audit:
+  enabled: true
+  
+  # W3C Verifiable Credentials格式
+  format: w3c_vc
+  
+  # 批处理写入
+  batch:
+    enabled: true
+    size: 100
+    flush_interval_ms: 100
+    max_queue_size: 10000
+  
+  # Merkle链
+  merkle:
+    enabled: true
+    chain_id: "nta-validator-main"
+    previous_hash_storage: database
+  
+  # 隐私保护
+  privacy:
+    # 字段脱敏
+    mask_fields:
+      - user_id
+      - file_path
+      - command_line
+    
+    # 保留哈希用于关联
+    preserve_hash: true
+    hash_algorithm: SHA256
+
+# 四层纵深防御配置
+defense_layers:
+  # Layer 0: 输入解析
+  layer0:
+    enabled: true
+    schema_validation: true
+    signature_verification: true
+    replay_protection: true
+    max_payload_size_mb: 10
+    timeout_ms: 2
+  
+  # Layer 1: RETE网络
+  layer1:
+    enabled: true
+    timeout_ms: 5
+    max_rules_per_evaluation: 1000
+  
+  # Layer 2: 规则引擎
+  layer2:
+    enabled: true
+    timeout_ms: 10
+    max_condition_depth: 5
+    temporal_window_max_minutes: 1440  # 24小时
+  
+  # Layer 3: 行为分析
+  layer3:
+    enabled: true
+    timeout_ms: 15
+    semantic_similarity:
+      enabled: true
+      threshold: 0.85
+    anomaly_detection:
+      enabled: true
+      algorithm: isolation_forest
+      sensitivity: medium
+
+# 断路器配置
+circuit_breaker:
+  enabled: true
+  failure_threshold: 5
+  success_threshold: 3
+  reset_timeout_secs: 30
+  half_open_max_calls: 10
+
+# 性能目标
+performance:
+  # SLO目标
+  slo:
+    p99_latency_ms: 50
+    p999_latency_ms: 100
+    min_throughput_rps: 1000
+    error_rate_threshold: 0.001  # 0.1%
+  
+  # 资源限制
+  limits:
+    max_memory_mb: 4096
+    max_cpu_percent: 80
+    gc_threshold_mb: 3072
+  
+  # 自适应限流
+  rate_limiter:
+    enabled: true
+    requests_per_second: 2000
+    burst_size: 100
+
+# 降级策略
+degradation:
+  enabled: true
+  
+  strategies:
+    - name: pass_through
+      condition: "critical_failure"
+      description: "直通模式 - 仅记录审计"
+    
+    - name: local_rules_only
+      condition: "model_unavailable"
+      description: "本地规则独立运行"
+    
+    - name: block_all
+      condition: "severe_security_risk"
+      description: "全部阻断"
+  
+  auto_recovery:
+    enabled: true
+    probe_interval_secs: 30
+    probe_timeout_ms: 500
+    recovery_threshold: 2
+
+# 安全密钥配置
+security:
+  hmac:
+    key_file: /run/secrets/hmac_key
+    algorithm: SHA256
+    session_rotation_interval_secs: 3600
+  
+  # 序列号防重放
+  sequence:
+    window_size: 1000
+    strict_order: true
+    max_skew_ms: 5000
+
+# 监控配置
+monitoring:
+  prometheus:
+    enabled: true
+    include_rule_metrics: true
+    include_audit_metrics: true
+  
+  health_check:
+    interval_secs: 30
+    timeout_secs: 5
+    failure_threshold: 3
+  
+  # 告警阈值
+  alerts:
+    high_latency_ms: 100
+    high_error_rate: 0.01
+    low_success_rate: 0.95
+    disk_usage_percent: 80

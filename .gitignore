@@ -1,0 +1,38 @@
+# Dependencies
+target/
+
+# Build artifacts
+*.rs.bk
+*.pdb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment
+.venv/
+.conda/
+__pycache__/
+*.pyc
+
+# Private / sensitive
+.kimi/
+patent_materials/
+secrets/
+*.pdf
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+*.log
+
+# Duplicate source copy (not needed in repo)
+softcopy_clean/
+
+# Sisyphus plans (local only)
+.sisyphus/

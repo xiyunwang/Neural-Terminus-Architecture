@@ -1,0 +1,151 @@
+# NTA Neuro-Node (神经节) 配置文件
+# 版本: 1.0.0
+
+# 服务基本信息
+service:
+  name: neuro-node
+  version: "0.1.0-alpha"
+  mode: production  # development | production
+
+# 日志配置
+logging:
+  level: info  # trace | debug | info | warn | error
+  format: json  # text | json
+  output: stdout  # stdout | file | both
+  file:
+    path: /app/logs/neuro-node.log
+    rotation: daily  # hourly | daily | weekly
+    max_files: 7
+    max_size_mb: 100
+
+# 服务器配置
+server:
+  grpc:
+    bind: "0.0.0.0:50050"
+    tls:
+      enabled: true
+      cert_file: /run/secrets/tls_cert
+      key_file: /run/secrets/tls_key
+    max_concurrent_streams: 100
+    keep_alive:
+      interval_secs: 60
+      timeout_secs: 20
+  
+  http:
+    bind: "0.0.0.0:8080"
+    health_check_path: /health
+    readiness_path: /ready
+    metrics_path: /metrics
+  
+  metrics:
+    bind: "0.0.0.0:9090"
+    path: /metrics
+
+# 验证器连接配置
+validator:
+  endpoint: "tcp://validator:50051"
+  timeout_ms: 100
+  retry:
+    max_attempts: 3
+    initial_backoff_ms: 50
+    max_backoff_ms: 200
+    exponential_base: 2.0
+  
+  # 降级策略
+  degradation:
+    enabled: true
+    mode: fail_safe  # fail_safe | pass_through
+    timeout_threshold_ms: 300
+    error_rate_threshold: 0.5
+    recovery_interval_secs: 30
+
+# HMAC签名配置
+security:
+  hmac:
+    key_file: /run/secrets/hmac_key
+    algorithm: SHA256
+    session_rotation_interval_secs: 3600  # 1小时轮换
+  
+  # 序列号防重放
+  sequence:
+    window_size: 1000
+    strict_order: true
+    max_skew_ms: 5000
+
+# 模型服务配置 (AI模型连接)
+model_service:
+  # 本地模型配置
+  local:
+    enabled: true
+    model_path: /data/models
+    max_tokens: 2048
+    temperature: 0.1  # 低温度确保确定性
+    top_p: 0.9
+  
+  # 远程模型配置 (备用)
+  remote:
+    enabled: false
+    endpoint: ""
+    api_key_file: ""
+    timeout_ms: 5000
+
+# 意图解析配置
+intent_parser:
+  # 支持的动作类型
+  action_types:
+    - file_operation
+    - network_access
+    - system_command
+    - data_access
+    - process_management
+    - clarification_needed
+  
+  # 语义嵌入配置
+  semantic_embedding:
+    enabled: true
+    dimension: 384
+    model: "all-MiniLM-L6-v2"
+  
+  # 置信度阈值
+  confidence_threshold: 0.85
+  
+  # 模糊处理
+  fuzzy_matching:
+    enabled: true
+    similarity_threshold: 0.8
+
+# 性能调优
+performance:
+  # Tokio运行时
+  worker_threads: 4
+  max_blocking_threads: 512
+  
+  # 批处理
+  batch:
+    enabled: true
+    max_size: 32
+    timeout_ms: 10
+  
+  # 连接池
+  connection_pool:
+    max_size: 100
+    idle_timeout_secs: 60
+
+# 监控与告警
+monitoring:
+  # Prometheus指标
+  prometheus:
+    enabled: true
+    path: /metrics
+  
+  # 链路追踪
+  tracing:
+    enabled: true
+    sampling_rate: 0.1  # 10%采样
+    exporter: jaeger  # jaeger | zipkin | otlp
+  
+  # 健康检查
+  health_check:
+    interval_secs: 30
+    timeout_secs: 5
+    failure_threshold: 3

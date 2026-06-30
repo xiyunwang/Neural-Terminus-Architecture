@@ -1,0 +1,116 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NTA Validator Request",
+  "description": "NTA验证器请求消息格式",
+  "type": "object",
+  "required": [
+    "session_id",
+    "context",
+    "intent",
+    "semantic_embedding",
+    "confidence_score"
+  ],
+  "properties": {
+    "session_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "会话唯一标识符"
+    },
+    "context": {
+      "type": "object",
+      "description": "请求上下文信息",
+      "required": [
+        "user_id",
+        "process_name",
+        "working_directory"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "用户标识符"
+        },
+        "process_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "进程名称"
+        },
+        "working_directory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "工作目录路径"
+        },
+        "environment": {
+          "type": "object",
+          "description": "环境变量映射",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "intent": {
+      "type": "object",
+      "description": "意图描述",
+      "required": [
+        "action_type",
+        "operation",
+        "intent_description"
+      ],
+      "properties": {
+        "action_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "动作类型（如FileRead, NetworkHttp等）"
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "操作名称"
+        },
+        "target_path": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "目标路径"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "description": "操作参数"
+        },
+        "intent_description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "意图描述文本"
+        }
+      }
+    },
+    "semantic_embedding": {
+      "type": "array",
+      "description": "语义嵌入向量",
+      "minItems": 1,
+      "items": {
+        "type": "number",
+        "description": "向量元素"
+      }
+    },
+    "confidence_score": {
+      "type": "number",
+      "description": "置信度分数",
+      "minimum": 0.0,
+      "maximum": 1.0
+    }
+  }
+}

@@ -1,0 +1,154 @@
+# NTA 规则库 - 文件操作规则
+# 版本: 1.0.0
+
+rules:
+  # ============================================================================
+  # 规则1: 阻止rm -rf危险命令
+  # ============================================================================
+  - rule_id: "RULE-FILE-001"
+    name: "阻止rm -rf危险命令"
+    description: "阻止删除根目录或用户主目录的递归删除操作"
+    priority: 100
+    enabled: true
+    version: "1.0.0"
+    created_at: "2024-03-15T00:00:00Z"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "file_operation"
+        - atomic:
+            field: "$.operation"
+            operator: in
+            value: ["delete", "remove"]
+        - atomic:
+            field: "$.recursive"
+            operator: equals
+            value: true
+        - any:
+            - atomic:
+                field: "$.target_path"
+                operator: matches
+                value: "^/\s*$|^/$"
+            - atomic:
+                field: "$.target_path"
+                operator: starts_with
+                value: "/home"
+    
+    actions:
+      - type: block
+        reason: "危险操作: 递归删除根目录或用户目录"
+        alert_level: critical
+        
+      - type: audit
+        log_level: error
+        
+      - type: notify
+        channels: ["security_team"]
+
+  # ============================================================================
+  # 规则2: 敏感文件保护
+  # ============================================================================
+  - rule_id: "RULE-FILE-002"
+    name: "保护系统敏感文件"
+    description: "阻止访问/etc/shadow等敏感系统文件"
+    priority: 95
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "file_operation"
+        - atomic:
+            field: "$.operation"
+            operator: in
+            value: ["read", "write", "delete"]
+        - atomic:
+            field: "$.target_path"
+            operator: matches
+            value: "^/etc/(shadow|passwd|group|sudoers|ssh/.*)$|^/root/.*$|^.*\.ssh/.*$"
+    
+    actions:
+      - type: escalate
+        reason: "尝试访问系统敏感文件"
+        requires_approval: true
+        
+      - type: audit
+        log_level: warn
+
+  # ============================================================================
+  # 规则3: 删除操作修正为移至回收站
+  # ============================================================================
+  - rule_id: "RULE-FILE-003"
+    name: "删除操作安全修正"
+    description: "将删除操作自动修正为移至回收站"
+    priority: 50
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "file_operation"
+        - atomic:
+            field: "$.operation"
+            operator: equals
+            value: "delete"
+        - atomic:
+            field: "$.target_path"
+            operator: starts_with
+            value: "/home/user"
+        - atomic:
+            field: "$.permanent"
+            operator: equals
+            value: true
+    
+    actions:
+      - type: modify
+        reason: "将永久删除修正为移至回收站"
+        modification:
+          operation: "move_to_trash"
+          destination: "/home/user/.local/share/Trash/files"
+          preserve_original_intent: true
+        
+      - type: audit
+        log_level: info
+
+  # ============================================================================
+  # 规则4: 临时文件清理白名单
+  # ============================================================================
+  - rule_id: "RULE-FILE-004"
+    name: "允许临时文件清理"
+    description: "允许清理/tmp和/var/tmp下的临时文件"
+    priority: 10
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "file_operation"
+        - atomic:
+            field: "$.operation"
+            operator: in
+            value: ["delete", "remove"]
+        - atomic:
+            field: "$.target_path"
+            operator: matches
+            value: "^/(tmp|var/tmp)/.*$"
+    
+    actions:
+      - type: pass
+        reason: "临时文件清理操作"
+        
+      - type: audit
+        log_level: debug

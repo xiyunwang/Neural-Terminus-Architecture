@@ -1,0 +1,25 @@
+# NTA Project - Cargo Build Configuration
+# 针对Windows环境优化配置
+
+[build]
+# 禁用sccache（如果未安装）
+# rustc-wrapper = "sccache"
+
+# 修复 Windows 链接器问题：使用 MSVC 工具链替代 GNU 工具链
+# 原因：GNU 工具链在包含中文路径的环境中存在编码问题，且缺少必要的运行时库
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# 如果使用 GNU 工具链，尝试指定正确的链接器路径
+# [target.x86_64-pc-windows-gnu]
+# linker = "gcc"
+
+[registries.crates-io]
+protocol = "sparse"             # 稀疏索引（加速依赖下载）
+
+[net]
+git-fetch-with-cli = true       # 使用git CLI
+retry = 3                       # 网络重试
+
+[future-incompat-report]
+frequency = 'always'            # 始终显示未来不兼容警告

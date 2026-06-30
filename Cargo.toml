@@ -1,0 +1,98 @@
+[workspace]
+members = [
+    "nta-core-sdk",      # Apache 2.0开源部分：Hook接口、SDK客户端
+    "nta-enterprise",    # 闭源保留：RETE核心、高级规则、ML增强
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0-alpha"
+authors = ["NTA Security Team <nta@example.com>"]
+edition = "2021"
+rust-version = "1.75"           # MSRV：支持GAT和async fn in traits
+license = "Apache-2.0"          # 仅适用于nta-core-sdk成员
+repository = "https://github.com/example/nta"
+homepage = "https://nta.example.com"
+documentation = "https://docs.nta.example.com"
+
+# === 安全关键系统统一依赖（对应文档技术选型） ===
+[workspace.dependencies]
+# 异步运行时（对应神经节<35ms延迟要求）
+tokio = { version = "1.35.0", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio-util = "0.7"
+
+# 序列化（对应MessagePack IPC协议）
+serde = { version = "1.0.190", features = ["derive"] }
+serde_json = "1.0"
+rmp-serde = "1.1"               # MessagePack实现（文档1.1.1要求）
+
+# gRPC（对应文档IPC通信）
+tonic = "0.10"
+prost = "0.12"
+tower = "0.4"                   # gRPC中间件层
+
+# 数据库（对应SQLite持久化层）
+rusqlite = { version = "0.30", features = ["bundled", "uuid", "time"] }
+sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite"] }
+
+# 安全与加密（对应HMAC-SHA256签名验证）
+ring = "0.17"                   # 恒定时间比较（文档1.1.1要求）
+hmac = "0.12"
+sha2 = "0.10"
+uuid = { version = "1.6", features = ["v4", "v7", "serde"] }
+
+# 规则引擎（对应文档1.1.2 Drools-rs或自研RETE）
+# drools-rs = "0.5"             # MVP阶段候选，当前锁定自研路径
+# 自研RETE依赖
+petgraph = "0.6"                # 图结构（RETE网络拓扑）
+ahash = "0.8"                   # 高性能哈希（Alpha节点索引）
+
+# Hook与FFI（对应Frida/LD_PRELOAD实现）
+frida-gum = "0.13"              # Frida Rust绑定（备选方案）
+libloading = "0.8"              # 动态库加载（LD_PRELOAD路径）
+
+# 工具与开发
+tracing = "0.1"                 # 结构化日志（审计要求）
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+thiserror = "1.0"               # 错误处理（替代panic）
+anyhow = "1.0"                  # 错误传递（开发阶段使用，生产代码用thiserror）
+config = "0.14"                 # 配置管理（Layer 0-3参数）
+
+# 测试
+criterion = { version = "0.5", features = ["html_reports"] }  # 基准测试（<50ms P99验证）
+mockall = "0.12"                # 模拟测试（验证器单元测试）
+proptest = "1.4"                # 属性测试（规则引擎正确性）
+
+[profile.dev]
+opt-level = 1                   # 基础优化：保留调试信息但加速运行
+debug = true                    # 完整调试符号（Hook调试需要）
+overflow-checks = true          # 算术溢出检查（安全关键）
+incremental = true              # 增量编译（开发效率）
+
+[profile.release]
+# === 嵌入式安全关键配置（对应文档"禁止panic展开"要求）===
+panic = "abort"                 # 【安全关键】禁止unwinding：
+                                # 1. 符合ISO 26262/ASIL-D要求，避免堆栈展开不确定性
+                                # 2. 减少二进制体积（无unwind元数据）
+                                # 3. 强制错误处理：所有错误必须通过Result传递至降级逻辑
+                                # 4. 与Frida Hook兼容：避免在Hook函数中触发复杂堆栈展开
+
+opt-level = 3                   # 最高优化（验证器<10ms延迟要求）
+lto = "fat"                     # 全程序链接时优化（RETE网络内联）
+codegen-units = 1               # 单代码生成单元（最大优化，编译时间换运行时性能）
+strip = "symbols"               # 生产环境剥离符号（企业版闭源保护）
+overflow-checks = false         # Release关闭溢出检查（性能敏感，依赖静态检查）
+
+# === 特殊Profile：用于审计与合规构建 ===
+[profile.audit]
+inherits = "release"
+debug = true                    # 保留调试信息（符号审计）
+strip = "none"                  # 不剥离符号（合规检查）
+overflow-checks = true          # 启用溢出检查（安全审计模式）
+panic = "abort"
+
+# === 特殊Profile：测试覆盖率 ===
+[profile.coverage]
+inherits = "test"
+opt-level = 0                   # 无优化（覆盖率准确性）
+debug = true

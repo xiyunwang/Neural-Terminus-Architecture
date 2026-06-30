@@ -1,0 +1,130 @@
+# NTA 规则库 - 网络访问规则
+# 版本: 1.0.0
+
+rules:
+  # ============================================================================
+  # 规则1: 阻止已知恶意域名
+  # ============================================================================
+  - rule_id: "RULE-NET-001"
+    name: "阻止恶意域名访问"
+    description: "阻止访问已知的恶意域名和IP地址"
+    priority: 100
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "network_access"
+        - any:
+            - atomic:
+                field: "$.url"
+                operator: matches
+                value: "(malicious|phishing|malware).*\.(com|net|org)"
+            - atomic:
+                field: "$.domain"
+                operator: in_ioc
+                ioc_source: "threat_intel"
+    
+    actions:
+      - type: block
+        reason: "访问已知的恶意域名"
+        alert_level: critical
+        
+      - type: audit
+        log_level: error
+        
+      - type: notify
+        channels: ["security_team"]
+
+  # ============================================================================
+  # 规则2: 阻止反向shell连接
+  # ============================================================================
+  - rule_id: "RULE-NET-002"
+    name: "检测反向shell"
+    description: "检测并阻止可疑的反向shell连接"
+    priority: 95
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "network_access"
+        - atomic:
+            field: "$.shell_pipe"
+            operator: equals
+            value: true
+        - atomic:
+            field: "$.command_pattern"
+            operator: matches
+            value: "(bash|sh|zsh)\s*-i.*>&\s*/dev/tcp/"
+    
+    actions:
+      - type: block
+        reason: "检测到反向shell尝试"
+        alert_level: critical
+
+  # ============================================================================
+  # 规则3: 控制敏感端口访问
+  # ============================================================================
+  - rule_id: "RULE-NET-003"
+    name: "控制敏感端口访问"
+    description: "限制对SSH、RDP等敏感端口的访问"
+    priority: 80
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "network_access"
+        - atomic:
+            field: "$.port"
+            operator: in
+            value: [22, 3389, 445, 1433, 3306]
+        - atomic:
+            field: "$.user_role"
+            operator: not_in
+            value: ["admin", "operator"]
+    
+    actions:
+      - type: escalate
+        reason: "非管理员尝试访问敏感端口"
+        requires_approval: true
+
+  # ============================================================================
+  # 规则4: 允许常规HTTPS流量
+  # ============================================================================
+  - rule_id: "RULE-NET-004"
+    name: "允许HTTPS流量"
+    description: "允许访问标准HTTPS端口"
+    priority: 5
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "network_access"
+        - atomic:
+            field: "$.port"
+            operator: equals
+            value: 443
+        - atomic:
+            field: "$.protocol"
+            operator: equals
+            value: "https"
+    
+    actions:
+      - type: pass
+        reason: "标准HTTPS流量"
+        audit_sample_rate: 0.01  # 1%采样审计

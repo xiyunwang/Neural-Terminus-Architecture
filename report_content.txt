@@ -1,0 +1,165 @@
+[1] 大一年度项目计划
+[2] 中期报告
+[3] 一种PC端文件安全控制方法
+[4] 及神经末梢架构系统
+[5] 项目编号：2025F1052
+[6] 项目名称：一种PC端文件安全控制方法
+[7] 及神经末梢架构系统
+[8] 负责人：王舒豪
+[9] 联系电话：19558388905
+[10] 指导教师：王宏志
+[11] 填表日期：2026年4月
+[13] 1 执行摘要
+[14] 本项目旨在构建面向人工智能时代的终端安全防护体系——NTA（Neural Terminal Architecture）神经终端架构。该系统通过融合大语言模型的语义理解能力与确定性规则验证机制，解决传统安全软件无法有效解析自然语言指令的安全防护难题。
+[15] 截至目前，项目已完成核心验证引擎的主体架构搭建与基础功能实现。关键技术指标达成情况如下：
+[16] • 输入验证延迟：四层流水线架构实现平均延迟 L̄parse = 1.2ms，满足 P99 < 2ms 的设计目标；
+[17] • 规则匹配性能：基于改进型RETE算法的匹配网络在千规则场景下实现 P99 < 4ms，节点共享率达到 η = 67%，超过60%的预设阈值；
+[18] • 系统稳定性：完成跨平台Hook框架（Windows/macOS/Linux）的适配，通过边界条件测试与并发压力测试（并发度 n = 1000）。
+[19] 当前整体完成度约为75%，核心验证逻辑已就绪，下一阶段的开发重点将聚焦于进程间通信网络层的集成与端到端系统联调。
+[20] 新增完成项：
+[21] • ML增强模块（语义相似度、异常检测）已完成；
+[22] • 多平台Hook框架已完成；
+[23] • 行业合规模板已完成；
+[24] • 验证器服务高可用架构已完成。
+[25] 2 项目进展情况
+[26] 2.1 研究背景与技术挑战
+[27] 2.1.1 问题陈述
+[28] 随着大型语言模型（LLM）在企业终端的广泛应用，用户与系统的交互方式从精确的命令行指令转向模糊的自然语言描述[11]。传统基于正则表达式和静态签名的安全机制面临以下局限：
+[29] 语义理解缺失：当用户指令为“请帮我清理下载文件夹”时，传统系统无法识别“清理”操作可能涉及文件删除（Delete）、移动（Move）或归档（Archive）等具体操作类型；
+[30] 延迟约束严苛：AI助手需在 Tresponse ≈ 100ms 内完成响应，安全验证模块必须在 Lmax = 10ms 内完成决策，否则将显著影响用户体验；
+[31] 可审计性要求：企业合规框架（如等保2.0、GDPR）要求所有安全决策必须具备可追溯的解释链。
+[32] 2.2 核心目标
+[33] 构建分层验证架构，实现以下性能指标：
+[34] • 端到端验证延迟：P99(Ltotal) < 10ms；
+[35] • 规则匹配吞吐量：Rthroughput ≥ 10⁴ 次/秒；
+[36] • 决策准确率：对明确恶意操作的拦截率 ≥ 99.9%，对正常操作的误拦截率 ≤ 0.1%[9][10]。
+[37] 2.3 已完成工作
+[38] 项目按照开题计划稳步推进，目前已完成以下工作：
+[39] 表1 项目进度完成情况
+[40] 高可用服务架构：
+[41] • 状态机管理：6状态验证器生命周期（Initializing → Starting → Running → Degraded → Recovering → Stopping）；
+[42] • 断路器模式：基于错误率的自动熔断机制，防止级联故障；
+[43] • 降级策略：支持 Pass-Through、Block-All、Local-Only 三种降级模式；
+[44] • 指标收集：Prometheus 格式指标导出，支持 P99 延迟、吞吐量、错误率监控。
+[45] 3 成果展示
+[46] 3.1 分层架构设计
+[47] 系统采用三级分层验证架构，每级对应不同的计算复杂度与安全边界。
+[49] 3.1.1 Layer 0：输入验证层
+[50] 该层实现四层流水线验证模型，总延迟约束为：Llayer0 = Σ(i=1 to 4) li < 2ms
+[51] 各子层功能定义如下：
+[52] • 第一层（协议完整性验证）：验证报文头部魔数 M = 0x4E54（对应ASCII“NT”），协议版本 v ∈ {1}，以及负载长度约束 0 < |p| ≤ Smax；
+[53] • 第二层（密码学验证）：采用HMAC-SHA256算法验证消息完整性，会话密钥通过HKDF派生；
+[54] • 第三层（结构化反序列化）：采用MessagePack二进制协议进行反序列化，时间复杂度为O(|m|)；
+[55] • 第四层（业务逻辑验证）：实现序列号防重放机制，最大序列号间隔 Δmax = 1000。
+[56] 系统调用拦截机制：
+[57] • 多平台Hook框架：
+[58] - Windows：Inline Hook / IAT Hook，支持 kernel32.dll、ntdll.dll 等关键API拦截；
+[59] - macOS：__interpose 机制，兼容 SIP（System Integrity Protection）限制；
+[60] - Linux：LD_PRELOAD 动态链接器预加载；
+[61] • 兼容性管理：
+[62] - 杀毒软件/EDR冲突规避：白名单预注册、行为混淆、内存保护策略；
+[63] - 自动回退机制：当Hook安装失败时，自动降级至系统调用监控模式。
+[64] 3.1.2 Layer 1：规则匹配网络
+[65] 本层采用基于RETE算法的模式匹配网络[5]，针对终端安全场景进行领域优化。传统规则匹配的时间复杂度为O(|R| × |F|)，RETE网络通过节点共享与增量匹配，将平均复杂度降至O(|Aactivated|)。
+[66] 网络由两层节点构成：Alpha网络（单条件过滤层）实现单属性过滤；Beta网络（多条件关联层）实现多事实的联合匹配。当前实现已完成Alpha网络与冲突消解器，Beta网络接口已预留。
+[67] 3.1.3 Layer 2：规则执行层
+[68] 实现规则定义语言（DSL）的解释与执行。规则采用逻辑表达式描述：Rule ::= Condition → Action。条件支持合取（∧）、析取（∨）与否定（¬）运算。执行动作包括：通过（Pass）、阻断（Block）、修正（Modify）、升级（Escalate）。
+[69] 3.1.4 Layer 3：语义理解与意图保持层（ML增强层）
+[70] 针对自然语言指令的语义理解与修正动作验证需求，本层实现本地轻量级语义分析能力，解决大语言模型调用延迟过高（>100ms）与验证延迟约束（<10ms）之间的矛盾[11]。
+[71] 技术实现：
+[72] • 本地嵌入模型：采用384维向量空间进行语义编码[8]，兼容 sentence-transformers 架构，支持离线推理，延迟 <5ms；
+[73] • 意图相似度计算：基于余弦相似度的语义匹配算法，设原始意图向量为 v_original，修正后意图向量为 v_modified，则意图保持度计算为：S_intent = cos(θ) = (v_original · v_modified) / (||v_original|| × ||v_modified||)；
+[74] • 阈值判定机制：当 S_intent > 0.85 时判定为意图保持，允许修正动作执行；否则触发升级审计（Escalate）；
+[75] • 缓存优化：采用 DashMap 实现嵌入向量缓存，相同意图重复计算减少90%。
+[76] 应用场景：
+[77] 当用户指令“删除所有临时文件”被修正为“移动临时文件到回收站”时，系统通过语义相似度计算确认两个操作在“清理存储空间”意图上的语义一致性，从而允许安全修正动作执行。
+[78] 3.2 核心安全机制
+[79] 3.2.1 进程间通信安全
+[80] 通信协议采用二进制编码，安全强度由以下机制保障：
+[81] • 身份验证：基于共享密钥的HMAC验证，密钥派生函数为 ksession = HKDF(kmaster, “NTA-v1”, session_id)；
+[82] • 防重放保护：序列号验证公式 ∀s ∈ S: seqnext(s) = seqlast(s) + 1；
+[83] • 降级策略：当验证服务不可用时，系统进入降级模式 D ∈ {Dpass, Dblock, Dlocal}。
+[84] 3.2.2 审计日志完整性
+[85] 采用Merkle树结构确保审计日志的不可篡改性。设第n条日志为Ln，其哈希为hn = H(Ln)，则Merkle链的累积哈希为：Hn = H(Hn-1 ‖ hn)。验证时只需检查Hn是否匹配即可发现篡改。
+[87] （）
+[88] 3.2.3 行为基线异常检测
+[89] 为识别潜在的账户盗用或内部威胁，系统实现基于用户行为基线的无监督异常检测机制[1][4]。
+[90] 技术特性：
+[91] • 多维度行为建模：
+[92] - 操作频率：时间序列分析检测操作频次异常[2][7]；
+[93] - 资源访问模式：识别异常路径访问行为；
+[94] - 时间模式：区分工作时间（9:00-18:00）与非工作时间操作；
+[95] - 地理位置：检测异常登录地点；
+[96] • 检测模型：
+[97] - 统计模型（默认）：基于频率分布的简单统计检测，计算复杂度 O(1)；
+[98] - 隔离森林模型：支持高维特征空间的异常检测，树数量可配置（默认100棵）[6]；
+[99] • 自适应更新：正常行为自动更新基线，异常行为不污染训练数据；
+[100] • 性能指标：单次检测延迟 <1ms，内存占用 <10MB/用户。
+[101] 触发策略：
+[102] 当异常分数 S_anomaly > 0.8 时，系统自动将验证规则收紧（如增加二次确认），或触发 Escalate 动作交由人工审核。
+[103] 3.2.4 行业合规模板
+[104] 为满足企业合规需求，系统内置三大国际标准规则模板[3]：
+[105] • GDPR（欧盟数据保护）：个人数据外发拦截、同意验证机制、数据主体权利保障；
+[106] • HIPAA（医疗信息保护）：PHI（受保护健康信息）访问控制、最小必要原则实施；
+[107] • PCI DSS（支付卡行业）：持卡人数据（CHD）拦截、敏感认证数据（SAD）保护。
+[108] 规则特点：
+[109] • 开箱即用：提供预定义规则集，减少合规配置时间；
+[110] • 可定制化：支持在模板基础上扩展企业特定规则；
+[111] • 审计友好：所有合规相关操作生成符合标准要求的审计日志。
+[112] 3.3 性能评估与测试验证
+[113] 3.3.1 延迟分布测试
+[114] 对输入解析层进行N = 10⁴次采样，延迟分布如表2所示：
+[115] 表2 输入解析层延迟分布
+[117] 3.3.2 并发性能测试
+[118] 进行并发压力测试，测试函数为：C(n) = Nsuccess / (n × Tduration)
+[119] 测试结果：当n = 100时，成功率100%，平均延迟增加<5%；当n = 1000时，成功率100%，平均延迟增加18%；当n = 10000迭代测试时，系统无内存泄漏，稳定性良好。
+[120] 3.3.3 安全测试验证
+[121] 重放攻击防护：构造重放请求Rreplay，满足seq(Rreplay) = seq(Roriginal) - k, k ≥ 0，系统正确识别并拒绝。
+[122] 时序攻击防护：HMAC比较采用恒定时间算法，比较时间tcompare与消息长度|m|无关[12]。
+[123] 3.3.4 ML增强模块性能测试
+[124] 针对ML增强模块的性能评估结果如下：
+[125] • 嵌入向量计算：单次延迟 <3ms（缓存命中 <0.1ms）；
+[126] • 语义相似度计算：单次延迟 <0.5ms；
+[127] • 异常检测：单次延迟 <1ms；
+[128] • 向量维度：固定维度 384维（兼容 all-MiniLM-L6-v2）。
+[129] 4 风险识别与应对策略
+[130] 4.1 技术风险
+[131] 风险一：Beta网络实现复杂度
+[132] 当前Alpha网络已满足单条件规则匹配需求（覆盖80%场景），但多条件联合规则需依赖Beta网络。
+[133] • 概率：中等；影响：延期1-2周；
+[134] • 缓解措施：已实现备选方案，复杂规则可通过Layer 2的顺序评估逻辑实现，性能损失在可接受范围内（延迟增加约1ms）。
+[135] 风险二：跨平台Hook兼容性
+[136] Windows平台的API Hook可能与杀毒软件、EDR产品产生冲突。
+[137] • 概率：高；影响：功能受限或系统不稳定；
+[138] • 缓解措施：已实现兼容性管理模块，支持白名单预注册、行为混淆、内存保护等多种策略。
+[139] 4.2 性能风险
+[140] 风险三：SQLite写入瓶颈
+[141] 审计日志高并发写入可能成为瓶颈。
+[142] • 概率：中等；影响：日志丢包或延迟增加；
+[143] • 缓解措施：已实现批量写入（Batch Write）机制，缓冲窗口W = 100条或Tflush = 100ms，写前日志（WAL）模式启用，理论吞吐>10⁴ TPS。
+[144] 5 后续开发计划
+[145] 5.1 Phase 2：能力增强（未来4周）
+[146] 目标：完成核心功能闭环，达到Alpha测试标准。
+[147] 表3 Phase 2开发计划
+[148] 5.2 Phase 3：生产就绪（未来6周）
+[149] 目标：达到生产环境部署标准。主要任务包括：性能优化（目标吞吐10K QPS，端到端延迟P99 < 10ms）、安全审计（第三方渗透测试与代码审计）、混沌测试（模拟网络分区、服务降级、磁盘故障等异常场景）、运维体系（容器化部署、监控告警、日志聚合）。
+[150] 6 结题预期目标
+[151] 本项目有信心按照预期目标完成结题。预计在2026年第二季度末完成MVP版本交付，具体目标如下：
+[152] • 完成NTA神经终端架构的完整实现，包括Layer 0、Layer 1和Layer 2的全部功能；
+[153] • 实现端到端验证延迟P99 < 10ms，规则匹配吞吐量≥ 10⁴次/秒；
+[154] • 完成对Windows、macOS、Linux三大主流操作系统的全面适配；
+[155] • 通过第三方安全审计，确保系统达到企业级安全标准；
+[156] • 完成项目文档撰写，包括技术报告、用户手册和部署指南。
+[157] 参考文献
+[158] [1] Forrest S, Hofmeyr S A, Somayaji A, et al. A sense of self for unix processes[C]//Proceedings 1996 IEEE Symposium on Security and Privacy. IEEE, 1996: 120-128.
+[159] [2] Warrender C, Forrest S, Pearlmutter B. Detecting intrusions using system calls: Alternative data models[C]//1999 IEEE symposium on security and privacy. IEEE, 1999: 133-145.
+[160] [3] Dozier G, Brown D, Hurley J, et al. Vulnerability analysis of AIS-based intrusion detection systems via genetic and evolutionary hacking[C]//Genetic and Evolutionary Computation Conference. 2004.
+[161] [4] Hofmeyr S A, Forrest S, Somayaji A. Intrusion detection using sequences of system calls[J]. Journal of computer security, 1998, 6(3): 151-180.
+[162] [5] Wagner D, Dean D. Intrusion detection via static analysis[C]//Proceedings 2001 IEEE Symposium on Security and Privacy. IEEE, 2001: 156-168.
+[163] [6] Gao D, Reiter M K, Song D. Gray-box extraction of execution graphs for anomaly detection[C]//Proceedings of the 11th ACM Conference on Computer and Communications Security. 2004: 318-329.
+[164] [7] Maggi F, Matteucci M, Zanero S. Detecting intrusions through system call sequence and argument analysis[J]. IEEE Transactions on Dependable and Secure Computing, 2010, 7(4): 381-395.
+[165] [8] Cretu G F, Stavrou A, Locasto M E, et al. Casting out demons: Sanitizing training data for anomaly sensors[C]//2008 IEEE Symposium on Security and Privacy. IEEE, 2008: 81-95.
+[166] [9] Bhatia S, Mohania M. Mitigating the problem of false positives and false negatives in anomaly-based intrusion detection systems[J]. International Journal of Information Security and Privacy (IJISP), 2013, 7(2): 1-18.
+[167] [10] Bolzoni D, Etalle S. APHRODITE: an anomaly-based architecture for false positive reduction[J]. IEEE Transactions on Dependable and Secure Computing, 2013, 10(4): 198-211.
+[168] [11] Sommer R, Paxson V. Outside the closed world: On using machine learning for network intrusion detection[C]//2010 IEEE symposium on security and privacy. IEEE, 2010: 305-316.
+[169] [12] Fogh A. Bypassing EMET 4.1[J]. 2014

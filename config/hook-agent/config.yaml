@@ -1,0 +1,212 @@
+# NTA Hook-Agent (终端Hook代理) 配置文件
+# 版本: 1.0.0
+
+# 服务基本信息
+service:
+  name: hook-agent
+  version: "0.1.0-alpha"
+  mode: production
+
+# 日志配置
+logging:
+  level: info
+  format: json
+  output: stdout
+  file:
+    path: /app/logs/hook-agent.log
+    rotation: daily
+    max_files: 7
+    max_size_mb: 100
+
+# 服务器配置
+server:
+  grpc:
+    bind: "0.0.0.0:50053"
+    max_concurrent_streams: 100
+    keep_alive:
+      interval_secs: 60
+      timeout_secs: 20
+  
+  http:
+    bind: "0.0.0.0:8081"
+    health_check_path: /health
+  
+  metrics:
+    bind: "0.0.0.0:9092"
+    path: /metrics
+
+# 上游服务配置
+upstream:
+  neuro_node:
+    endpoint: "tcp://neuro-node:50050"
+    timeout_ms: 100
+    retry: 3
+  
+  validator:
+    endpoint: "tcp://validator:50051"
+    timeout_ms: 100
+    retry: 3
+
+# Hook配置
+hook:
+  # 工作模式
+  mode: proxy  # proxy | ptrace | ebpf | ld_preload
+  
+  # 目标进程
+  target_processes:
+    - "*"  # 监控所有进程，或指定名称如 ["python", "node", "java"]
+  
+  # 排除进程
+  exclude_processes:
+    - "nta-validator"
+    - "nta-neuro-node"
+    - "docker"
+    - "containerd"
+  
+  # 自动附加
+  auto_attach:
+    enabled: false
+    attach_delay_ms: 1000  # 进程启动后延迟
+  
+  # API拦截配置
+  interception:
+    # 文件操作
+    file_operations:
+      enabled: true
+      apis:
+        - open
+        - openat
+        - creat
+        - unlink
+        - unlinkat
+        - rename
+        - renameat
+        - truncate
+        - ftruncate
+      
+    # 网络操作
+    network_operations:
+      enabled: true
+      apis:
+        - connect
+        - sendto
+        - socket
+        - bind
+      
+    # 进程操作
+    process_operations:
+      enabled: true
+      apis:
+        - execve
+        - execveat
+        - fork
+        - vfork
+        - clone
+      
+    # 内存操作
+    memory_operations:
+      enabled: true
+      apis:
+        - mmap
+        - mprotect
+        - munmap
+
+# 过滤规则
+filters:
+  # 路径过滤
+  paths:
+    # 系统路径 (通常允许)
+    system_paths:
+      - /usr/*
+      - /lib/*
+      - /bin/*
+      - /etc/*
+    
+    # 敏感路径 (需要验证)
+    sensitive_paths:
+      - /etc/shadow
+      - /etc/passwd
+      - /root/*
+      - ~/.ssh/*
+    
+    # 临时路径 (监控但低优先级)
+    temp_paths:
+      - /tmp/*
+      - /var/tmp/*
+  
+  # 网络过滤
+  network:
+    # 允许的端口
+    allowed_ports:
+      - 80
+      - 443
+      - 53
+    
+    # 需要验证的端口
+    sensitive_ports:
+      - 22   # SSH
+      - 3389 # RDP
+      - 445  # SMB
+
+# 缓存配置
+cache:
+  # 决策缓存
+  decision_cache:
+    enabled: true
+    size: 10000
+    ttl_secs: 60
+  
+  # 路径缓存
+  path_cache:
+    enabled: true
+    size: 5000
+    ttl_secs: 300
+
+# 性能配置
+performance:
+  # Hook延迟预算
+  hook_latency_budget_us: 100  # 100微秒
+  
+  # 批处理
+  batch:
+    enabled: true
+    max_size: 100
+    timeout_ms: 10
+  
+  # 工作线程
+  worker_threads: 4
+
+# 降级策略
+degradation:
+  enabled: true
+  
+  # 上游服务不可用时
+  upstream_unavailable:
+    mode: cache_only  # cache_only | allow_all | block_all
+    cache_ttl_secs: 60
+  
+  # 高负载时
+  high_load:
+    mode: sampling  # sampling | skip_verification
+    sampling_rate: 0.1  # 10%采样验证
+
+# 安全配置
+security:
+  hmac:
+    key_file: /run/secrets/hmac_key
+    algorithm: SHA256
+
+# 监控配置
+monitoring:
+  prometheus:
+    enabled: true
+  
+  # 系统调用统计
+  syscall_stats:
+    enabled: true
+    interval_secs: 60
+  
+  # 性能分析
+  profiling:
+    enabled: false
+    interval_secs: 300

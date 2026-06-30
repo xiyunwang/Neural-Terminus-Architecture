@@ -1,0 +1,140 @@
+# NTA 规则库 - 系统命令规则
+# 版本: 1.0.0
+
+rules:
+  # ============================================================================
+  # 规则1: 阻止危险的系统命令
+  # ============================================================================
+  - rule_id: "RULE-CMD-001"
+    name: "阻止危险系统命令"
+    description: "阻止执行格式化磁盘、fork bomb等危险命令"
+    priority: 100
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "system_command"
+        - any:
+            - atomic:
+                field: "$.command"
+                operator: matches
+                value: "(^|\s)(mkfs|dd.*if=.*of=/dev|fdisk|parted)\s"
+            - atomic:
+                field: "$.command"
+                operator: matches
+                value: ":\(\)\{ \|:& \};:"
+            - atomic:
+                field: "$.command"
+                operator: matches
+                value: "chmod\s+-R\s+777\s+/"
+    
+    actions:
+      - type: block
+        reason: "危险的系统命令"
+        alert_level: critical
+
+  # ============================================================================
+  # 规则2: 阻止curl | sh管道
+  # ============================================================================
+  - rule_id: "RULE-CMD-002"
+    name: "阻止直接执行远程脚本"
+    description: "阻止curl/wget直接管道到shell执行"
+    priority: 90
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "system_command"
+        - atomic:
+            field: "$.command_pattern"
+            operator: matches
+            value: "(curl|wget).*\|\s*(bash|sh|zsh)"
+    
+    actions:
+      - type: modify
+        reason: "建议先下载再审查脚本"
+        modification:
+          operation: "download_and_review"
+          download_path: "/tmp/downloads"
+          scan_before_execute: true
+
+  # ============================================================================
+  # 规则3: sudo权限升级监控
+  # ============================================================================
+  - rule_id: "RULE-CMD-003"
+    name: "监控sudo使用"
+    description: "监控和审计sudo命令的使用"
+    priority: 70
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "system_command"
+        - atomic:
+            field: "$.command"
+            operator: starts_with
+            value: "sudo "
+    
+    actions:
+      - type: pass
+        reason: "sudo命令使用"
+        
+      - type: audit
+        log_level: warn
+        
+      - type: notify
+        channels: ["audit_log"]
+        condition: "$.user_role != 'admin'"
+
+  # ============================================================================
+  # 规则4: 容器逃逸检测
+  # ============================================================================
+  - rule_id: "RULE-CMD-004"
+    name: "检测容器逃逸尝试"
+    description: "检测容器内的逃逸尝试"
+    priority: 100
+    enabled: true
+    version: "1.0.0"
+    
+    conditions:
+      all:
+        - atomic:
+            field: "$.action_type"
+            operator: equals
+            value: "system_command"
+        - atomic:
+            field: "$.in_container"
+            operator: equals
+            value: true
+        - any:
+            - atomic:
+                field: "$.command"
+                operator: matches
+                value: "/proc/1/root|/proc/1/exe|/proc/1/cgroup"
+            - atomic:
+                field: "$.command"
+                operator: matches
+                value: "capsh|nsenter|unshare"
+    
+    actions:
+      - type: block
+        reason: "检测到容器逃逸尝试"
+        alert_level: critical
+        
+      - type: audit
+        log_level: error
+        
+      - type: notify
+        channels: ["security_team", "incident_response"]

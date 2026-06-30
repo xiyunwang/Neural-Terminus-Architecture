@@ -1,0 +1,17 @@
+# NTA Project - Clippy Strict Lint Configuration
+# 安全关键系统级别：禁止所有panic路径，强制故障安全（fail-safe）
+
+# === 特定阈值配置（对应文档技术指标）===
+# 大枚举变体阈值：256字节（对应Alpha/Beta网络节点内存布局）
+enum-variant-size-threshold = 256
+# 函数认知复杂度：25（对应规则引擎核心逻辑限制）
+cognitive-complexity-threshold = 25
+# 函数参数数量：7（对应IPC消息处理函数）
+too-many-arguments-threshold = 7
+# 类型复杂度阈值：复杂度分数（对应ValidationResult结构）
+type-complexity-threshold = 500
+
+# === 允许列表 ===
+# 测试中允许unwrap/expect需通过代码内属性控制
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

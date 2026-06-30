@@ -1,0 +1,37 @@
+# NTA Project - Rustfmt Configuration
+# 适用于安全关键系统：神经末梢架构（NTA）验证器与Hook层开发
+
+# 基础格式
+max_width = 100                    # 平衡可读性与屏幕空间（标准Rust为100）
+tab_spaces = 4                     # 4空格缩进（符合Google/MS规范）
+newline_style = "Unix"             # 强制LF换行，跨平台一致性
+edition = "2021"                   # Rust 2021 Edition
+
+# 导入组织（符合NTA模块化架构：core-sdk vs enterprise）
+imports_granularity = "Crate"      # 按Crate分组：标准库 | 外部依赖 | 本地crate
+group_imports = "StdExternalCrate" # 注意：如果这行也报错，说明group_imports也不支持
+reorder_imports = true
+reorder_modules = true
+
+# 安全关键系统特殊要求
+format_code_in_doc_comments = true    # 文档中代码也需格式化
+format_strings = true                 # 字符串模板格式化（利于审计日志格式检查）
+force_explicit_abi = true             # 强制extern "C"显式声明（FFI安全）
+force_colored_output = true             # CI/CD环境彩色输出
+
+# 控制流与安全性（对应文档中状态机转换要求）
+format_macro_matchers = true          # 宏模式格式化，提高可读性
+format_macro_bodies = true            
+wrap_comments = true                  # 注释自动换行，确保行宽合规
+comment_width = 80                    # 注释略短于代码，便于阅读
+
+# 复杂类型布局（对应RETE网络、IPC消息结构）
+struct_lit_single_line = false        # 结构体字段多行排列（利于审查）
+struct_lit_width = 30                 # 短结构体单行阈值
+array_width = 60                      # 数组格式化阈值
+chain_width = 60                      # 方法链换行阈值
+
+# 不安全代码突出显示（Hook实现涉及大量unsafe）
+space_before_colon = false            # 类型标注紧凑
+space_after_colon = true              
+type_punctuation_density = "Wide"     # 类型标注清晰

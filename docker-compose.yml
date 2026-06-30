@@ -1,0 +1,503 @@
+# NTA (Neural Terminus Architecture) - 生产级 Docker Compose 配置
+# 版本: 1.0.0
+# 描述: 一键部署神经节、验证器和Hook代理三大服务
+
+version: "3.8"
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "100m"
+    max-file: "5"
+    compress: "true"
+
+x-healthcheck: &default-healthcheck
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 40s
+
+x-restart-policy: &default-restart
+  condition: unless-stopped
+  delay: 5s
+  max_attempts: 3
+  window: 120s
+
+x-security-opt: &default-security
+  - no-new-privileges:true
+  - seccomp:unconfined  # 需要用于Hook代理的系统调用拦截
+
+services:
+  # ============================================================================
+  # 1. 神经节服务 (neuro-node) - AI模型/Agent代理层
+  # ============================================================================
+  neuro-node:
+    build:
+      context: .
+      dockerfile: docker/neuro-node/Dockerfile
+      args:
+        - RUST_VERSION=1.75
+        - BUILD_PROFILE=release
+    image: nta/neuro-node:${NTA_VERSION:-0.1.0-alpha}
+    container_name: nta-neuro-node
+    hostname: neuro-node
+    
+    # 网络配置
+    networks:
+      nta-internal:
+        ipv4_address: 172.20.0.10
+      nta-monitoring:
+    
+    # 端口暴露
+    ports:
+      - "${NEURO_NODE_GRPC_PORT:-50050}:50050"    # gRPC API
+      - "${NEURO_NODE_HTTP_PORT:-8080}:8080"      # REST API / 健康检查
+      - "${NEURO_NODE_METRICS_PORT:-9090}:9090"   # Prometheus metrics
+    
+    # 环境变量
+    environment:
+      # 核心配置
+      - NTA_MODE=production
+      - NTA_LOG_LEVEL=${LOG_LEVEL:-info}
+      - NTA_LOG_FORMAT=json
+      
+      # 服务发现
+      - NTA_VALIDATOR_ENDPOINT=tcp://validator:50051
+      - NTA_VALIDATOR_TIMEOUT_MS=${VALIDATOR_TIMEOUT_MS:-100}
+      - NTA_VALIDATOR_RETRY_COUNT=3
+      
+      # HMAC密钥 (生产环境应使用Docker Secrets)
+      - NTA_HMAC_KEY_FILE=/run/secrets/hmac_key
+      
+      # 降级策略
+      - NTA_DEGRADATION_MODE=${DEGRADATION_MODE:-fail_safe}
+      
+      # 性能调优
+      - TOKIO_WORKER_THREADS=4
+      - RUST_BACKTRACE=1
+    
+    # 密钥管理 (Docker Secrets)
+    secrets:
+      - hmac_key
+      - tls_cert
+      - tls_key
+    
+    # 卷挂载
+    volumes:
+      - neuro-node-data:/data
+      - type: bind
+        source: ./config/neuro-node
+        target: /app/config
+        read_only: true
+      - type: bind
+        source: ./logs/neuro-node
+        target: /app/logs
+    
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      <<: *default-healthcheck
+    
+    # 日志配置
+    logging: *default-logging
+    
+    # 重启策略
+    deploy:
+      restart_policy: *default-restart
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    
+    # 安全选项
+    security_opt: *default-security
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=100m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    
+    # 依赖关系
+    depends_on:
+      validator:
+        condition: service_healthy
+    
+    # 标签
+    labels:
+      - "nta.service=neuro-node"
+      - "nta.version=${NTA_VERSION:-0.1.0-alpha}"
+      - "nta.layer=ganglion"
+
+  # ============================================================================
+  # 2. 验证器服务 (validator) - RETE规则引擎核心
+  # ============================================================================
+  validator:
+    build:
+      context: .
+      dockerfile: docker/validator/Dockerfile
+      args:
+        - RUST_VERSION=1.75
+        - BUILD_PROFILE=release
+    image: nta/validator:${NTA_VERSION:-0.1.0-alpha}
+    container_name: nta-validator
+    hostname: validator
+    
+    # 网络配置
+    networks:
+      nta-internal:
+        ipv4_address: 172.20.0.20
+      nta-monitoring:
+    
+    # 端口暴露
+    ports:
+      - "${VALIDATOR_GRPC_PORT:-50051}:50051"   # gRPC服务端口
+      - "${VALIDATOR_ADMIN_PORT:-50052}:50052"  # 管理/调试端口
+      - "${VALIDATOR_METRICS_PORT:-9091}:9091"  # Prometheus metrics
+    
+    # 环境变量
+    environment:
+      # 核心配置
+      - NTA_MODE=production
+      - NTA_LOG_LEVEL=${LOG_LEVEL:-info}
+      - NTA_LOG_FORMAT=json
+      
+      # 服务配置
+      - NTA_VALIDATOR_BIND=0.0.0.0:50051
+      - NTA_VALIDATOR_WORKER_THREADS=8
+      - NTA_VALIDATOR_MAX_CONNECTIONS=1000
+      
+      # 数据库配置
+      - NTA_DB_PATH=/data/validator.db
+      - NTA_DB_WAL_MODE=true
+      - NTA_DB_CACHE_SIZE_MB=64
+      
+      # HMAC密钥
+      - NTA_HMAC_KEY_FILE=/run/secrets/hmac_key
+      
+      # 规则引擎配置
+      - NTA_RULES_PATH=/app/rules
+      - NTA_RULES_AUTO_RELOAD=true
+      - NTA_RULES_HOT_UPDATE=true
+      
+      # 审计配置
+      - NTA_AUDIT_ENABLED=true
+      - NTA_AUDIT_BATCH_SIZE=100
+      - NTA_AUDIT_FLUSH_INTERVAL_MS=100
+      
+      # 性能目标
+      - NTA_TARGET_P99_MS=50
+      - NTA_TARGET_THROUGHPUT=1000
+      
+      # 断路器配置
+      - NTA_CIRCUIT_BREAKER_FAILURE_THRESHOLD=5
+      - NTA_CIRCUIT_BREAKER_RESET_TIMEOUT_SECS=30
+      
+      - RUST_BACKTRACE=1
+    
+    # 密钥管理
+    secrets:
+      - hmac_key
+      - tls_cert
+      - tls_key
+    
+    # 卷挂载
+    volumes:
+      - validator-data:/data
+      - type: bind
+        source: ./config/validator
+        target: /app/config
+        read_only: true
+      - type: bind
+        source: ./config/rules
+        target: /app/rules
+        read_only: true
+      - type: bind
+        source: ./logs/validator
+        target: /app/logs
+    
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "/app/bin/healthcheck"]
+      <<: *default-healthcheck
+    
+    # 日志配置
+    logging: *default-logging
+    
+    # 重启策略
+    deploy:
+      restart_policy: *default-restart
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 4G
+        reservations:
+          cpus: '1.0'
+          memory: 512M
+    
+    # 安全选项
+    security_opt: *default-security
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=500m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    
+    # 标签
+    labels:
+      - "nta.service=validator"
+      - "nta.version=${NTA_VERSION:-0.1.0-alpha}"
+      - "nta.layer=validator"
+
+  # ============================================================================
+  # 3. Hook代理服务 (hook-agent) - 终端API拦截代理
+  # ============================================================================
+  hook-agent:
+    build:
+      context: .
+      dockerfile: docker/hook-agent/Dockerfile
+      args:
+        - RUST_VERSION=1.75
+        - BUILD_PROFILE=release
+    image: nta/hook-agent:${NTA_VERSION:-0.1.0-alpha}
+    container_name: nta-hook-agent
+    hostname: hook-agent
+    
+    # 网络配置
+    networks:
+      nta-internal:
+        ipv4_address: 172.20.0.30
+      nta-monitoring:
+    
+    # 端口暴露
+    ports:
+      - "${HOOK_AGENT_GRPC_PORT:-50053}:50053"  # gRPC服务
+      - "${HOOK_AGENT_HTTP_PORT:-8081}:8081"    # REST API
+      - "${HOOK_AGENT_METRICS_PORT:-9092}:9092" # Prometheus metrics
+    
+    # 特权模式 (需要用于系统调用拦截)
+    privileged: true
+    pid: host
+    
+    # 环境变量
+    environment:
+      # 核心配置
+      - NTA_MODE=production
+      - NTA_LOG_LEVEL=${LOG_LEVEL:-info}
+      - NTA_LOG_FORMAT=json
+      
+      # 上游服务配置
+      - NTA_NEURO_NODE_ENDPOINT=tcp://neuro-node:50050
+      - NTA_VALIDATOR_ENDPOINT=tcp://validator:50051
+      - NTA_TIMEOUT_MS=100
+      
+      # Hook配置
+      - NTA_HOOK_MODE=${HOOK_MODE:-proxy}
+      - NTA_HOOK_TARGET_PROCESSES=${HOOK_TARGET_PROCESSES:-*}
+      - NTA_HOOK_AUTO_ATTACH=${HOOK_AUTO_ATTACH:-false}
+      
+      # HMAC密钥
+      - NTA_HMAC_KEY_FILE=/run/secrets/hmac_key
+      
+      - RUST_BACKTRACE=1
+    
+    # 密钥管理
+    secrets:
+      - hmac_key
+    
+    # 卷挂载
+    volumes:
+      - hook-agent-data:/data
+      - type: bind
+        source: ./config/hook-agent
+        target: /app/config
+        read_only: true
+      - type: bind
+        source: ./logs/hook-agent
+        target: /app/logs
+      # 用于主机系统监控 (只读)
+      - type: bind
+        source: /proc
+        target: /host/proc
+        read_only: true
+        bind:
+          propagation: rslave
+    
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8081/health"]
+      <<: *default-healthcheck
+    
+    # 日志配置
+    logging: *default-logging
+    
+    # 重启策略
+    deploy:
+      restart_policy: *default-restart
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    
+    # 安全选项 (Hook需要特定权限)
+    security_opt:
+      - no-new-privileges:false
+      - seccomp:unconfined
+      - apparmor:unconfined
+    cap_drop:
+      - NET_ADMIN
+      - NET_RAW
+    cap_add:
+      - SYS_PTRACE
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - IPC_LOCK
+    
+    # 依赖关系
+    depends_on:
+      neuro-node:
+        condition: service_healthy
+      validator:
+        condition: service_healthy
+    
+    # 标签
+    labels:
+      - "nta.service=hook-agent"
+      - "nta.version=${NTA_VERSION:-0.1.0-alpha}"
+      - "nta.layer=hook"
+
+  # ============================================================================
+  # 4. 监控服务 (可选)
+  # ============================================================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: nta-prometheus
+    hostname: prometheus
+    networks:
+      nta-monitoring:
+        ipv4_address: 172.20.1.10
+    ports:
+      - "${PROMETHEUS_PORT:-9093}:9090"
+    volumes:
+      - type: bind
+        source: ./config/prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+    profiles:
+      - monitoring
+      - full
+
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: nta-grafana
+    hostname: grafana
+    networks:
+      nta-monitoring:
+        ipv4_address: 172.20.1.20
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - type: bind
+        source: ./config/grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD__FILE=/run/secrets/grafana_admin_password
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3000}
+    secrets:
+      - grafana_admin_password
+    restart: unless-stopped
+    profiles:
+      - monitoring
+      - full
+
+# ============================================================================
+# 网络配置
+# ============================================================================
+networks:
+  nta-internal:
+    driver: bridge
+    internal: false
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+          gateway: 172.20.0.1
+    labels:
+      - "nta.network=internal"
+  
+  nta-monitoring:
+    driver: bridge
+    internal: false
+    ipam:
+      config:
+        - subnet: 172.20.1.0/24
+          gateway: 172.20.1.1
+    labels:
+      - "nta.network=monitoring"
+
+# ============================================================================
+# 卷配置
+# ============================================================================
+volumes:
+  neuro-node-data:
+    driver: local
+    labels:
+      - "nta.volume=neuro-node-data"
+  
+  validator-data:
+    driver: local
+    labels:
+      - "nta.volume=validator-data"
+  
+  hook-agent-data:
+    driver: local
+    labels:
+      - "nta.volume=hook-agent-data"
+  
+  prometheus-data:
+    driver: local
+  
+  grafana-data:
+    driver: local
+
+# ============================================================================
+# 密钥配置 (生产环境应使用外部密钥管理)
+# ============================================================================
+secrets:
+  hmac_key:
+    file: ./secrets/hmac_key.txt
+    labels:
+      - "nta.secret=hmac-key"
+  
+  tls_cert:
+    file: ./secrets/tls.crt
+    labels:
+      - "nta.secret=tls-cert"
+  
+  tls_key:
+    file: ./secrets/tls.key
+    labels:
+      - "nta.secret=tls-key"
+  
+  grafana_admin_password:
+    file: ./secrets/grafana_password.txt

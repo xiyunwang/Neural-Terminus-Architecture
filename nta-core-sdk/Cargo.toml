@@ -1,0 +1,48 @@
+[package]
+name = "nta-core-sdk"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+description = "NTA Core SDK - 神经终端架构核心SDK"
+
+[dependencies]
+# 序列化
+serde = { workspace = true }
+serde_json = { workspace = true }
+rmp-serde = { workspace = true }
+
+# UUID
+uuid = { workspace = true }
+
+# 错误处理
+thiserror = { workspace = true }
+
+#  tracing
+tracing = { workspace = true }
+
+# 系统API（Linux Hook）
+libc = "0.2"
+
+# Windows API（Hook实现）
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_Debug", "Win32_System_Threading", "Win32_System_LibraryLoader"] }
+
+# 异步运行时（后端切换）
+tokio = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lib]
+name = "nta_core_sdk"
+path = "src/lib.rs"
+
+[[example]]
+name = "hook_file_operations"
+path = "examples/hook_file_operations.rs"
+required-features = ["impl"]

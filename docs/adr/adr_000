@@ -1,0 +1,22 @@
+模版
+【决策背景】
+- 考虑的选项：[选项A：HashMap，选项B：DashMap，选项C：BTreeMap]
+- 关键约束：单线程场景、零外部依赖原则、PDF第1页RETE网络要求O(n+m)复杂度
+
+【生成内容】
+在`docs/adr/ADR-XXX-hashmap-for-beta-network.md`生成：
+
+1. **标题**：ADR-XXX: [决策简述]
+2. **状态**：Proposed（等待人工Review后改为Accepted）
+3. **背景**：当前问题描述（2-3句话）
+4. **决策**：明确选择的方案
+5. **理由**：逐条列出
+   - 符合ADR-001（确定性原则）
+   - 单线程场景下std::HashMap性能优于并发Map
+   - 避免引入dashmap v5.x依赖（减少审计面）
+6. **影响**：
+   - 正向：编译时间减少、代码简单
+   - 负向：未来多线程RETE需重构
+   - 接口锁定：BetaNode::join()签名确定
+
+7. **替代方案**：其他选项的简要说明和排除原因
